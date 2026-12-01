@@ -1,23 +1,5 @@
 ---
-// Homepage copied from the old WordPress site with tools/snapshot.mjs
-import html from "../snapshot/home.html?raw";
-import meta from "../snapshot/home.json";
+import HomePage from "../components/HomePage.astro";
 ---
 
-<!doctype html>
-<html lang="th">
-	<head>
-		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		{/* Test site: keep search engines away until the domain moves over */}
-		<meta name="robots" content="noindex, nofollow" />
-		<title>{meta.title}</title>
-		{meta.description && <meta name="description" content={meta.description} />}
-		<link rel="stylesheet" href="/wp-snapshot/home.css" />
-	</head>
-	<body class={meta.bodyClass}>
-		<Fragment set:html={html} />
-		<script is:inline set:html={`Object.assign(window, ${JSON.stringify(meta.mapData).replaceAll("<", "\\u003c")});`} />
-		{meta.scripts.map((src) => <script is:inline src={src} />)}
-	</body>
-</html>
+<HomePage />

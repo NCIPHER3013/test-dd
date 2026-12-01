@@ -16,6 +16,11 @@ if (!slug) {
 	return Astro.rewrite("/404");
 }
 
+// The imported WordPress front page shows the homepage design at its own address.
+if (slug === "หน้าแรก") {
+	return Astro.rewrite("/");
+}
+
 const { entry: page, cacheHint } = await getEmDashEntry("pages", slug);
 
 if (!page) {

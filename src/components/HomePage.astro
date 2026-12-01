@@ -1,0 +1,62 @@
+---
+// The old WordPress homepage design, with texts and images edited in EmDash
+// (collection "homepage", one entry per section of the page).
+import { getEmDashCollection } from "emdash";
+import template from "../snapshot/home.template.html?raw";
+import { sections } from "../snapshot/home.slots.json";
+import meta from "../snapshot/home.json";
+
+// Before the collection exists, the page shows the original texts.
+const { entries = [], cacheHint } = await getEmDashCollection("homepage", { limit: 50 });
+if (Astro.cache?.enabled && cacheHint) Astro.cache.set(cacheHint);
+const content = new Map(entries.map((entry) => [entry.id, entry.data as Record<string, any>]));
+
+const escape = (value: string) =>
+	value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const normalize = (value: string) => value.replace(/\r/g, "").replace(/[ \t]*\n[ \t]*/g, "\n").trim();
+
+const values = new Map<string, string>();
+for (const section of sections) {
+	const data = content.get(section.slug);
+
+	section.texts.forEach((slot, i) => {
+		const edited = data?.[`text_${i + 1}`];
+		// Unchanged text keeps its original colours and bold parts.
+		const html =
+			typeof edited === "string" && edited.trim() && normalize(edited) !== normalize(slot.plain)
+				? escape(normalize(edited)).replaceAll("\n", "<br>")
+				: slot.html;
+		values.set(`[[t:${section.slug}:${i + 1}]]`, html);
+	});
+
+	section.images.forEach((slot, i) => {
+		const image = data?.[`image_${i + 1}`];
+		const key = image?.meta?.storageKey ?? image?.id;
+		const src = image?.src || (key ? `/_emdash/api/media/file/${key}` : "");
+		const html = src
+			? `<img src="${escape(src)}" class="${escape(slot.class)}" alt="${escape(image.alt || slot.alt)}" width="${escape(slot.width)}" height="${escape(slot.height)}" loading="lazy" decoding="async">`
+			: slot.html;
+		values.set(`[[i:${section.slug}:${i + 1}]]`, html);
+	});
+}
+
+const html = template.replace(/\[\[[ti]:[\w-]+:\d+\]\]/g, (token) => values.get(token) ?? "");
+---
+
+<!doctype html>
+<html lang="th">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{/* Test site: keep search engines away until the domain moves over */}
+		<meta name="robots" content="noindex, nofollow" />
+		<title>{meta.title}</title>
+		{meta.description && <meta name="description" content={meta.description} />}
+		<link rel="stylesheet" href="/wp-snapshot/home.css" />
+	</head>
+	<body class={meta.bodyClass}>
+		<Fragment set:html={html} />
+		<script is:inline set:html={`Object.assign(window, ${JSON.stringify(meta.mapData).replaceAll("<", "\\u003c")});`} />
+		{meta.scripts.map((src) => <script is:inline src={src} />)}
+	</body>
+</html>
