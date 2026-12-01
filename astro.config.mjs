@@ -33,6 +33,14 @@ export default defineConfig({
 	fonts: [
 		{
 			provider: fontProviders.google(),
+			name: "Sarabun",
+			cssVariable: "--font-sarabun",
+			weights: [400, 700],
+			subsets: ["thai", "latin"],
+			fallbacks: ["sans-serif"],
+		},
+		{
+			provider: fontProviders.google(),
 			name: "Inter",
 			cssVariable: "--font-body",
 			weights: [400, 500, 600, 700],

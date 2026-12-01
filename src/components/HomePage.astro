@@ -1,46 +1,66 @@
 ---
-// The old WordPress homepage design, with texts and images edited in EmDash
-// (collection "homepage", one entry per section of the page).
+// Homepage written in Astro. Words and pictures come from the EmDash collection
+// "homepage" (one entry per section); src/data/homepage.json holds the defaults.
+import { Font } from "astro:assets";
 import { getEmDashCollection } from "emdash";
-import template from "../snapshot/home.template.html?raw";
-import { sections } from "../snapshot/home.slots.json";
-import meta from "../snapshot/home.json";
+import data from "../data/homepage.json";
 
-// Before the collection exists, the page shows the original texts.
 const { entries = [], cacheHint } = await getEmDashCollection("homepage", { limit: 50 });
 if (Astro.cache?.enabled && cacheHint) Astro.cache.set(cacheHint);
-const content = new Map(entries.map((entry) => [entry.id, entry.data as Record<string, any>]));
+const saved = new Map(entries.map((entry) => [entry.id, entry.data as Record<string, any>]));
 
-const escape = (value: string) =>
-	value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const normalize = (value: string) => value.replace(/\r/g, "").replace(/[ \t]*\n[ \t]*/g, "\n").trim();
-
-const values = new Map<string, string>();
-for (const section of sections) {
-	const data = content.get(section.slug);
-
-	section.texts.forEach((slot, i) => {
-		const edited = data?.[`text_${i + 1}`];
-		// Unchanged text keeps its original colours and bold parts.
-		const html =
-			typeof edited === "string" && edited.trim() && normalize(edited) !== normalize(slot.plain)
-				? escape(normalize(edited)).replaceAll("\n", "<br>")
-				: slot.html;
-		values.set(`[[t:${section.slug}:${i + 1}]]`, html);
-	});
-
-	section.images.forEach((slot, i) => {
-		const image = data?.[`image_${i + 1}`];
-		const key = image?.meta?.storageKey ?? image?.id;
-		const src = image?.src || (key ? `/_emdash/api/media/file/${key}` : "");
-		const html = src
-			? `<img src="${escape(src)}" class="${escape(slot.class)}" alt="${escape(image.alt || slot.alt)}" width="${escape(slot.width)}" height="${escape(slot.height)}" loading="lazy" decoding="async">`
-			: slot.html;
-		values.set(`[[i:${section.slug}:${i + 1}]]`, html);
-	});
+function section(slug: string) {
+	const fallback = data.sections.find((s) => s.slug === slug)!;
+	const entry = saved.get(slug);
+	return {
+		text: (n: number): string => (entry?.[`text_${n}`] as string) || fallback.texts[n - 1] || "",
+		image: (n: number): string => {
+			const picked = entry?.[`image_${n}`];
+			const key = picked?.meta?.storageKey ?? picked?.id;
+			return picked?.src || (key ? `/_emdash/api/media/file/${key}` : fallback.images[n - 1]);
+		},
+	};
 }
 
-const html = template.replace(/\[\[[ti]:[\w-]+:\d+\]\]/g, (token) => values.get(token) ?? "");
+// Marks an editor can type: [[yellow box]] ==yellow text== **bold** ~~crossed~~ *italic*
+const rich = (value: string) =>
+	value
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replace(/\[\[(.+?)\]\]/g, "<mark>$1</mark>")
+		.replace(/==(.+?)==/g, '<span class="y">$1</span>')
+		.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+		.replace(/~~(.+?)~~/g, "<s>$1</s>")
+		.replace(/(^|\s)\*(\S[^*\n]*?)\*(?=\s|$)/gm, "$1<em>$2</em>")
+		.replaceAll("\n", "<br>");
+const lines = (value: string) => value.split("\n").map((l) => l.trim()).filter(Boolean);
+
+const hero = section("01-hero");
+const intro = section("02-intro");
+const services = section("03-services");
+const premium = section("04-premium");
+const ai = section("05-ai");
+const seo = section("06-seo");
+const plans = section("07-plans");
+const solutions = section("11-solutions");
+const reasons = section("08-reasons");
+const work = section("09-portfolio");
+const contact = section("10-contact");
+
+const old = "https://ddwebsite.com";
+const serviceUrl = `${old}/wordpress-solutions/wp-service/`;
+const menu = [
+	["หน้าแรก", "/"],
+	["รับทำเว็บไซต์ WordPress", serviceUrl],
+	["ผลงานของเรา", `${old}/portfolio/`],
+	["ติดต่อเรา", `${old}/contact/`],
+];
+const heroLinks = lines(hero.text(4).replaceAll("|", "\n"));
+const heroUrls = [serviceUrl, serviceUrl, `${old}/coming-soon/`];
+const [tableHead, ...tableRows] = data.table;
+const map = "https://www.openstreetmap.org/export/embed.html?bbox=100.69%2C13.98%2C100.82%2C14.06&layer=mapnik&marker=14.021177%2C100.756906";
+const title = "ddwebsite.com - บริษัทรับทำเว็บไซต์ Wordpress , AI RAG Chat bot & Tools";
 ---
 
 <!doctype html>
@@ -50,13 +70,319 @@ const html = template.replace(/\[\[[ti]:[\w-]+:\d+\]\]/g, (token) => values.get(
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		{/* Test site: keep search engines away until the domain moves over */}
 		<meta name="robots" content="noindex, nofollow" />
-		<title>{meta.title}</title>
-		{meta.description && <meta name="description" content={meta.description} />}
-		<link rel="stylesheet" href="/wp-snapshot/home.css" />
+		<title>{title}</title>
+		<meta name="description" content={hero.text(3)} />
+		<Font cssVariable="--font-sarabun" />
 	</head>
-	<body class={meta.bodyClass}>
-		<Fragment set:html={html} />
-		<script is:inline set:html={`Object.assign(window, ${JSON.stringify(meta.mapData).replaceAll("<", "\\u003c")});`} />
-		{meta.scripts.map((src) => <script is:inline src={src} />)}
+	<body>
+		<header class="top">
+			<a href="/"><img src="/images/home/logo.png" alt="dd website" width="120" height="23" /></a>
+			<details class="menu">
+				<summary>☰ Menu</summary>
+				<nav>
+					{menu.map(([label, href]) => <a href={href} class:list={{ on: href === "/" }}>{label}</a>)}
+				</nav>
+			</details>
+			<a class="btn cta" href={`${old}/addline`}>ปรึกษาฟรี</a>
+		</header>
+
+		<main>
+			<section class="hero mountain">
+				<div class="wrap hero-grid">
+					<img class="hero-art" src={hero.image(1)} alt="" width="300" height="300" />
+					<div>
+						<h1 set:html={rich(hero.text(1))} />
+						<h2 set:html={rich(hero.text(2))} />
+						<p set:html={rich(hero.text(3))} />
+						<img src={hero.image(2)} alt="dd website" width="150" height="29" />
+						<p class="links">
+							{heroLinks.map((label, i) => (
+								<Fragment>{i > 0 && " | "}<a href={heroUrls[i] ?? serviceUrl}>{label}</a></Fragment>
+							))}
+						</p>
+					</div>
+				</div>
+			</section>
+
+			<section class="wrap split intro">
+				<div>
+					<h2 class="big" set:html={rich(intro.text(1))} />
+					<p class="lead" set:html={rich(intro.text(2))} />
+					<a class="btn" href={serviceUrl}>{intro.text(3)}</a>
+				</div>
+				<div class="note">
+					<p set:html={rich(intro.text(4))} />
+					<img src={intro.image(1)} alt="PageSpeed" width="320" loading="lazy" />
+				</div>
+			</section>
+
+			<section class="wrap center services">
+				<h3 set:html={rich(services.text(1))} />
+				<h4 set:html={rich(services.text(2))} />
+				<div class="cards four">
+					{[0, 1, 2, 3].map((i) => (
+						<article>
+							<img src={services.image(i + 1)} alt="" width="150" height="150" loading="lazy" />
+							<h4 set:html={rich(services.text(3 + i * 3))} />
+							<p set:html={rich(services.text(4 + i * 3))} />
+							<p class="small" set:html={rich(services.text(5 + i * 3))} />
+						</article>
+					))}
+				</div>
+			</section>
+
+			<section class="wrap split">
+				<div>
+					<h2 set:html={rich(premium.text(1))} />
+					<p set:html={rich(premium.text(2))} />
+					<h3 class="sub" set:html={rich(premium.text(3))} />
+					<ul class="ticks">{lines(premium.text(4)).map((l) => <li set:html={rich(l)} />)}</ul>
+					<p set:html={rich(premium.text(5))} />
+					<p set:html={rich(premium.text(6))} />
+				</div>
+				<div class="side watermark">
+					<a class="btn" href={serviceUrl}>{premium.text(7)}</a>
+					<img class="round" src={premium.image(1)} alt="" width="300" height="300" loading="lazy" />
+				</div>
+			</section>
+
+			<section class="wrap split reverse">
+				<div>
+					<h2 set:html={rich(ai.text(1))} />
+					<p set:html={rich(ai.text(2))} />
+					<h3 class="sub" set:html={rich(ai.text(3))} />
+					<ul class="ticks">{lines(ai.text(5)).map((l) => <li set:html={rich(l)} />)}</ul>
+					<h3 class="sub" set:html={rich(ai.text(6))} />
+					<ul class="ticks">{lines(ai.text(7)).map((l) => <li set:html={rich(l)} />)}</ul>
+					<h3 set:html={rich(ai.text(8))} />
+					<p set:html={rich(ai.text(9))} />
+				</div>
+				<div class="side watermark">
+					<img class="round" src={ai.image(1)} alt="" width="300" height="300" loading="lazy" />
+					<a class="btn" href={serviceUrl}>{ai.text(4)}</a>
+				</div>
+			</section>
+
+			<section class="wrap split">
+				<div>
+					<h2 set:html={rich(seo.text(1))} />
+					{[2, 3, 4, 5].map((n) => <p class="spaced" set:html={rich(seo.text(n))} />)}
+				</div>
+				<div class="side">
+					<a class="btn" href={serviceUrl}>{seo.text(6)}</a>
+					<img src={seo.image(1)} alt="" width="300" height="268" loading="lazy" />
+				</div>
+			</section>
+
+			<section class="wrap solutions">
+				<div class="banner">
+					<p class="banner-title">{solutions.text(1)}</p>
+					<div class="words">{lines(solutions.text(2)).map((word) => <strong>{word}</strong>)}</div>
+				</div>
+				<div class="cards three">
+					{[3, 5, 7].map((n) => (
+						<article>
+							<h4>{solutions.text(n)}</h4>
+							<p>{solutions.text(n + 1)}</p>
+						</article>
+					))}
+				</div>
+			</section>
+
+			<section class="dark">
+				<div class="wrap split even">
+					<div>
+						<h2 set:html={rich(plans.text(1))} />
+						<ul class="levels">{lines(plans.text(7)).map((l) => <li set:html={rich(l)} />)}</ul>
+						<a class="underline" href={serviceUrl}>{plans.text(8)}</a>
+					</div>
+					<div class="price">
+						<small>{plans.text(2)}</small>
+						<p class="amount">{plans.text(3)}</p>
+						<ul class="checks">{lines(plans.text(4)).map((l) => <li set:html={rich(l)} />)}</ul>
+						<a class="btn" href={serviceUrl}>{plans.text(5)}</a>
+						<small class="hint">{plans.text(6)}</small>
+					</div>
+				</div>
+			</section>
+
+			<section class="wrap wide reasons">
+				<h2 set:html={rich(reasons.text(1))} />
+				<p set:html={rich(reasons.text(2))} />
+				<p set:html={rich(reasons.text(3))} />
+				<div class="scroll">
+					<table>
+						<thead><tr>{tableHead.map((cell) => <th>{cell}</th>)}</tr></thead>
+						<tbody>
+							{tableRows.map((row) => <tr>{row.map((cell, i) => <td>{i === 1 ? <mark>{cell}</mark> : cell}</td>)}</tr>)}
+						</tbody>
+					</table>
+				</div>
+				<p set:html={rich(reasons.text(4))} />
+				<p set:html={rich(reasons.text(5))} />
+			</section>
+
+			<section class="portfolio">
+				<div class="wrap center">
+					<p><strong>{work.text(1)}</strong></p>
+					<h2>{work.text(2)}</h2>
+					<p>{work.text(3)}</p>
+					<div class="cards four works">
+						{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+							<article>
+								<img src={work.image(i + 1)} alt="" width="250" height="250" loading="lazy" />
+								<a href={`https://${work.text(4 + i * 2)}`} rel="noopener">{work.text(4 + i * 2)}</a>
+								<p set:html={rich(work.text(5 + i * 2))} />
+							</article>
+						))}
+					</div>
+					<a class="btn" href={`${old}/portfolio/`}>{work.text(20)}</a>
+				</div>
+			</section>
+
+			<section class="contact mountain">
+				<div class="wrap contact-grid">
+					<iframe title="แผนที่" src={map} loading="lazy"></iframe>
+					<div>
+						<img class="contact-logo" src={contact.image(1)} alt="dd website" width="300" height="57" loading="lazy" />
+						<p class="center muted">{contact.text(1)}</p>
+						<div class="info">
+							<div><h4>{contact.text(2)}</h4><p set:html={rich(contact.text(3))} /><p set:html={rich(contact.text(4))} /></div>
+							<div><h4>{contact.text(5)}</h4><p set:html={rich(contact.text(6))} /></div>
+							<div><h4>{contact.text(7)}</h4><p set:html={rich(contact.text(8))} /></div>
+							<div><h4>Write to us</h4><p><a href={`mailto:${contact.text(9)}`}>{contact.text(9)}</a></p></div>
+						</div>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer>
+			<div class="foot">
+				<img src="/images/home/logo.png" alt="dd website" width="120" height="23" />
+				<nav>{menu.map(([label, href]) => <a href={href}>{label}</a>)}</nav>
+				<span>Facebook · Instagram · Twitter</span>
+			</div>
+			<p class="domain">www.ddwebsite.com</p>
+		</footer>
 	</body>
 </html>
+
+<style is:global>
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 16px/1.7 var(--font-sarabun), sans-serif; color: #444; background: #fffffe; }
+	img { max-width: 100%; height: auto; }
+	a { color: #5c7878; }
+	h1, h2, h3, h4 { font-family: sans-serif; line-height: 1.3; margin: 0 0 20px; }
+	h1 { font-size: 44px; }
+	h2 { font-size: 48px; }
+	h3 { font-size: 23px; }
+	h4 { font-size: 20px; color: #3d3a4c; }
+	p { margin: 0 0 18px; }
+	mark { background: #fed600; color: inherit; }
+	.y { color: #fbc703; }
+	.wrap { width: min(1160px, 100% - 48px); margin-inline: auto; }
+	.center { text-align: center; }
+	.btn { display: inline-block; background: #fbc703; color: #3d3a4c; font-weight: 700; font-size: 15px; padding: 13px 26px; border-radius: 4px; text-decoration: none; }
+
+	.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 32px; height: 91px; padding: 0 20px; background: #fffffe; box-shadow: 0 4px 20px rgb(0 0 0 / 5%); }
+	.menu { margin-left: auto; }
+	.menu summary { display: none; }
+	.menu nav { display: flex; gap: 32px; font-size: 14px; }
+	.menu nav a, footer nav a { color: #444; text-decoration: none; padding-block: 6px; border-bottom: 2px solid transparent; }
+	.menu nav a.on { border-color: #3d3a4c; }
+	@media (min-width: 782px) { .menu::details-content { content-visibility: visible; display: contents; } }
+
+	.mountain { background: linear-gradient(rgb(255 255 254 / 90%), rgb(255 255 254 / 90%)), url("/images/home/mountain.jpg") center / cover; }
+	.hero { min-height: 900px; display: flex; align-items: center; padding-block: 60px; }
+	.hero-grid { display: grid; grid-template-columns: 310px 1fr; gap: 66px; align-items: center; }
+	.hero-art { background: #fff; border-radius: 20px; width: 100%; }
+	.hero h2 { font-size: 28px; }
+	.links { font-size: 15px; }
+
+	section:not(.hero, .dark, .portfolio, .contact) { padding-block: 60px; }
+	.split { display: grid; grid-template-columns: 560px 1fr; gap: 40px; align-items: start; }
+	.split.reverse > :first-child { order: 2; }
+	.split.reverse { grid-template-columns: 1fr 560px; }
+	.side { display: flex; flex-direction: column; align-items: center; gap: 90px; padding-top: 40px; }
+	.round { border-radius: 50%; }
+	.watermark { background: url("/images/home/logo.png") center / 100% auto no-repeat; background-blend-mode: lighten; position: relative; isolation: isolate; }
+	.watermark::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(255 255 254 / 88%); }
+	.intro { grid-template-columns: 800px 1fr; }
+	.big { font-size: 44px; }
+	.lead { font-family: sans-serif; font-size: 23px; }
+	.note { text-align: right; font-size: 14px; }
+	.services h3, .services > h4 { font-size: 28px; }
+	.sub { font-size: 19px; }
+	.small { font-size: 13px; }
+	.spaced { margin-bottom: 48px; }
+	ul { list-style: none; padding: 0; margin: 0 0 24px; }
+	.ticks li, .levels li, .checks li { position: relative; padding-left: 28px; margin-bottom: 4px; }
+	.ticks li { font-size: 14px; }
+	.ticks li::before, .levels li::before { content: "✎"; position: absolute; left: 0; color: #fbc703; }
+
+	.cards { display: grid; gap: 40px; margin-top: 40px; }
+	.four { grid-template-columns: repeat(4, 1fr); }
+	.three { grid-template-columns: repeat(3, 1fr); }
+	.cards article { text-align: center; }
+	.services img { border-radius: 50%; margin-bottom: 24px; }
+
+	.banner { text-align: center; padding: 70px 20px; border-radius: 20px; background: linear-gradient(165deg, #fffffe 35%, #eef3ff 50%, #fffffe 65%, #f8effd 80%, #fffffe); }
+	.banner-title { font: 32px sans-serif; }
+	.words { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 32px; font: 24px sans-serif; }
+
+	.dark { background: #18181b; color: #fff; padding-block: 90px; }
+	.even { grid-template-columns: 1fr 1fr; gap: 100px; }
+	.dark h2 { padding-top: 30px; }
+	.levels { font-size: 14px; font-weight: 700; margin-top: 60px; }
+	.underline { color: #fff; font-size: 14px; font-weight: 700; }
+	.price { background: #fff; color: #18181b; border-radius: 8px; padding: 36px; }
+	.amount { font: 700 32px sans-serif; margin: 16px 0 24px; }
+	.checks li { font-size: 14px; margin-bottom: 14px; }
+	.checks li::before { content: "✓"; position: absolute; left: 0; color: #6d5dfc; font-weight: 700; }
+	.price .btn { display: block; width: fit-content; margin: 24px auto 16px; }
+	.hint { display: block; text-align: center; color: #777; }
+
+	.wide { width: min(1200px, 100% - 48px); }
+	.scroll { overflow-x: auto; margin-bottom: 24px; }
+	table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14px; }
+	th, td { border: 1px solid #e5e5e5; padding: 8px 12px; text-align: left; }
+	th, td:first-child { text-align: center; }
+	tbody tr:nth-child(odd) { background: #fafafa; }
+
+	.portfolio { background: #2e2e2e; color: #fffffe; padding-block: 60px 90px; }
+	.works { gap: 40px; margin-bottom: 64px; }
+	.works img { width: 250px; aspect-ratio: 1; object-fit: cover; display: block; margin: 0 auto 12px; }
+	.works a { display: block; font-size: 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
+	.works p { font-size: 13px; }
+
+	.contact { padding-block: 60px; }
+	.contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: center; }
+	iframe { width: 100%; height: 420px; border: 0; }
+	.contact-logo { display: block; margin: 0 auto 24px; }
+	.muted { font-size: 14px; color: #777; }
+	.info { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 40px; font-size: 14px; }
+	.info h4 { margin-bottom: 12px; }
+
+	.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 30px 6%; }
+	footer nav { display: flex; flex-wrap: wrap; gap: 24px; font-size: 14px; }
+	.domain { margin: 0; padding: 8px; text-align: center; background: #000; color: #fff; font-size: 14px; }
+
+	@media (max-width: 960px) {
+		h1 { font-size: 32px; }
+		h2, .big { font-size: 32px; }
+		.hero-grid, .split, .split.reverse, .intro, .even, .contact-grid { grid-template-columns: minmax(0, 1fr); }
+		.split.reverse > :first-child { order: 0; }
+		.hero-art { max-width: 310px; margin-inline: auto; }
+		.four, .three { grid-template-columns: repeat(2, 1fr); }
+		.note { text-align: left; }
+	}
+	@media (max-width: 781px) {
+		.top { gap: 12px; height: 80px; padding: 0 14px; }
+		.cta { order: 1; margin-left: auto; }
+		.menu { order: 2; margin-left: 0; }
+		.menu summary { display: block; list-style: none; cursor: pointer; border: 1px solid #ddd; border-radius: 4px; padding: 6px 12px; font-size: 13px; }
+		.menu nav { position: absolute; top: 80px; left: 0; right: 0; flex-direction: column; align-items: center; gap: 12px; padding: 20px; background: #fffffe; box-shadow: 0 12px 20px rgb(0 0 0 / 10%); }
+		.four, .three { grid-template-columns: minmax(0, 1fr); }
+	}
+</style>
